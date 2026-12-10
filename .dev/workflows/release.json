@@ -7,7 +7,7 @@
       "command" : "Scripts/release.sh",
       "id" : "release",
       "kind" : "command",
-      "name" : "Build macOS and Linux, publish the GitHub release",
+      "name" : "Build macOS, Linux and Windows, publish the GitHub release",
       "parallel" : false,
       "runner" : "mac"
     }

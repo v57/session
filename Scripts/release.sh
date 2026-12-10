@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# release.sh [TAG]: builds `session` for macOS and Linux on this Mac, packs the archives the installers download
-# (install/session.sh: session-<arch>-<os>.tar.gz and SHA256SUMS) and writes what Dev publishes. It publishes nothing
+# release.sh [TAG]: builds `session` for macOS and Linux on this Mac and for Windows on the Windows VM, packs the
+# archives the installers download (install/session.sh: session-<arch>-<os>.tar.gz, install/session.ps1:
+# session-<arch>-pc-windows-msvc.zip, and SHA256SUMS) and writes what Dev publishes. It publishes nothing
 # itself and holds no token: Dev's in-process GitHub publish (the Git app's sign-in, GitHubKit) reads the request this
 # script names on its `::publish github <file>` line, asks, and uploads. Run it from Dev (Workflows ▸ Release in
 # session).
@@ -9,8 +10,10 @@
 # TAG defaults to v<major>.<minor> of the version in crates/session-cli/Cargo.toml, with .<patch> when it isn't 0
 # (1.0.0 → v1.0, 1.0.1 → v1.0.1).
 #
-# The Windows archives aren't built here: publishing makes the tag, and the tag starts .github/workflows/release.yml,
-# which builds every platform on GitHub and adds its archives and a SHA256SUMS that lists them all.
+# Windows builds over SSH on WINDOWS_HOST (user@host), else on UTM's running "Windows" VM (v57@<its address>), in
+# C:\rel\session, with the Rust in the user's .cargo and the MSVC Build Tools. With neither, the release has no
+# Windows archives and says so. Publishing makes the tag, and the tag starts .github/workflows/release.yml, which
+# builds every platform on GitHub again and replaces the archives and SHA256SUMS with its own.
 #
 # The release is made on HEAD, which must be pushed (GitHub can only tag a commit it has) and clean.
 # CARGO_TARGET_DIR moves the build folder (default: target/).
@@ -55,16 +58,48 @@ for target in $TARGETS; do
   COPYFILE_DISABLE=1 tar -czf "$OUT/session-$target.tar.gz" -C "$stage" session LICENSE
   rm -rf "$stage"
 done
+
+windows_host="${WINDOWS_HOST:-}"
+if [ -z "$windows_host" ] && command -v utmctl >/dev/null 2>&1; then
+  address=$(utmctl ip-address Windows 2>/dev/null | grep -m1 -E '^[0-9]+(\.[0-9]+){3}$' || true)
+  [ -n "$address" ] && windows_host="v57@$address"
+fi
+windows="no Windows archives: no WINDOWS_HOST and UTM's Windows VM isn't running"
+if [ -n "$windows_host" ]; then
+  ssh_windows() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$windows_host" "$@"; }
+  ssh_windows 'exit 0' || fail "no SSH to the Windows host $windows_host"
+  source_tar=$(mktemp)
+  git archive --format=tar -o "$source_tar" HEAD
+  # The target folder stays between releases (the build cache); the sources are replaced.
+  ssh_windows 'New-Item -ItemType Directory -Force C:\rel\session | Out-Null; Get-ChildItem C:\rel\session -Force -Exclude target | Remove-Item -Recurse -Force'
+  scp -q "$source_tar" "$windows_host:C:/rel/session/src.tar"
+  rm -f "$source_tar"
+  ssh_windows 'cd C:\rel\session; tar -xf src.tar; Remove-Item src.tar'
+  for target in aarch64-pc-windows-msvc x86_64-pc-windows-msvc; do
+    echo "building $target on $windows_host"
+    # cmd runs cargo: PowerShell 5.1 turns a native command's stderr lines into error records.
+    ssh_windows "\$env:PATH=\"\$env:USERPROFILE\\.cargo\\bin;\$env:PATH\"; cd C:\\rel\\session; cmd /c \"rustup target add $target 2>&1 && cargo build --release --locked --target $target 2>&1\"; exit \$LASTEXITCODE" ||
+      fail "the $target build failed on $windows_host"
+    stage=$(mktemp -d)
+    scp -q "$windows_host:C:/rel/session/target/$target/release/session.exe" "$stage/session.exe"
+    cp LICENSE "$stage/"
+    (cd "$stage" && zip -q -X "$OUT/session-$target.zip" session.exe LICENSE)
+    rm -rf "$stage"
+  done
+  windows="Windows built on $windows_host"
+fi
+
 built=$("$TARGET_DIR/aarch64-apple-darwin/release/session" --version)
 [ "$built" = "session $version" ] || fail "the build reports '$built', not 'session $version'"
-(cd "$OUT" && shasum -a 256 session-*.tar.gz >SHA256SUMS)
+(cd "$OUT" && shasum -a 256 session-*.tar.gz $(ls session-*.zip 2>/dev/null) >SHA256SUMS)
 echo "::done build"
 
 files=""
-for file in "$OUT"/session-*.tar.gz "$OUT/SHA256SUMS"; do
+for file in "$OUT"/session-*.tar.gz "$OUT"/session-*.zip "$OUT/SHA256SUMS"; do
+  [ -f "$file" ] || continue
   files="$files${files:+,}
     {\"path\": $(json "$file")}"
-  echo "::artifact package $(basename "$file" | sed -E 's/.*(darwin).*/macos/; s/.*(linux).*/linux/; s/SHA256SUMS/all/') $file"
+  echo "::artifact package $(basename "$file" | sed -E 's/.*(darwin).*/macos/; s/.*(linux).*/linux/; s/.*(windows).*/windows/; s/SHA256SUMS/all/') $file"
 done
 REQUEST="$OUT/github-release.json"
 cat >"$REQUEST" <<JSON
@@ -81,6 +116,6 @@ cat >"$REQUEST" <<JSON
   ]
 }
 JSON
-(cd "$OUT" && ls -l session-*.tar.gz && cat SHA256SUMS)
-echo "session $version at ${commit:0:7}: release $TAG on $REPOSITORY, macOS and Linux (Windows comes from the GitHub workflow)"
+(cd "$OUT" && ls -l session-* && cat SHA256SUMS)
+echo "session $version at ${commit:0:7}: release $TAG on $REPOSITORY, macOS and Linux; $windows"
 echo "::publish github $REQUEST"
