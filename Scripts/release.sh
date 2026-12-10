@@ -19,6 +19,8 @@
 # CARGO_TARGET_DIR moves the build folder (default: target/).
 set -euo pipefail
 
+# Dev, like any app, runs this without the shell's PATH: rustup's tools and UTM's utmctl are named here.
+PATH="$HOME/.cargo/bin:$PATH:/usr/local/bin:/opt/homebrew/bin:/Applications/UTM.app/Contents/MacOS"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 REPOSITORY=v57/session
@@ -42,7 +44,7 @@ fi
 
 echo "::step build"
 # shellcheck disable=SC2086
-rustup target add $TARGETS >/dev/null 2>&1 || fail "rustup couldn't add the targets"
+rustup target add $TARGETS 2>&1 || fail "rustup couldn't add the targets"
 # musl links a static binary with the linker Rust ships: no C compiler or cross toolchain.
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
