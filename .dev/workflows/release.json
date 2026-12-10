@@ -1,0 +1,16 @@
+{
+  "continueOnFailure" : false,
+  "id" : "release",
+  "name" : "Release",
+  "steps" : [
+    {
+      "command" : "Scripts/release.sh",
+      "id" : "release",
+      "kind" : "command",
+      "name" : "Build macOS and Linux, publish the GitHub release",
+      "parallel" : false,
+      "runner" : "mac"
+    }
+  ],
+  "trigger" : {}
+}
