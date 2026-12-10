@@ -31,7 +31,7 @@ powershell -c "irm v57.dev/install/session.ps1|iex"
 The scripts ([`install/session.sh`](install/session.sh), [`install/session.ps1`](install/session.ps1)) download
 the latest [release](https://github.com/v57/session/releases), verify its SHA-256 checksum, and install to
 `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\session\bin`). If that folder isn't on your `PATH`, they print how
-to add it. Set `SESSION_VERSION=v0.1.0` to install a specific release or `SESSION_INSTALL_DIR` to install somewhere
+to add it. Set `SESSION_VERSION=v1.0` to install a specific release or `SESSION_INSTALL_DIR` to install somewhere
 else.
 
 Releases have builds for macOS (Apple silicon and Intel), Linux (x86_64 and arm64, statically linked) and Windows
@@ -44,7 +44,7 @@ session --version
 ```
 
 ```text
-session 0.1.0
+session 1.0.0
 ```
 
 ## Getting started

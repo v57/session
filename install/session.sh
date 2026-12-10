@@ -4,7 +4,7 @@
 #   curl -fsSL https://v57.dev/install/session | bash
 #
 # Options (environment variables):
-#   SESSION_VERSION      a release tag such as v0.1.0 (default: the latest release)
+#   SESSION_VERSION      a release tag such as v1.0 (default: the latest release)
 #   SESSION_INSTALL_DIR  where to put the binary (default: ~/.local/bin)
 #   SESSION_DOWNLOAD_URL where the release assets live (for mirrors and testing)
 #
